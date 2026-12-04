@@ -117,3 +117,7 @@ npm run typecheck
 ```
 
 代码结构：`src/api.ts`（鉴权、限频、gzip、缓存、错误处理）、`src/movements.ts`（动作名表）、`src/tools.ts`（MCP 工具）、`src/format.ts`（摘要格式化）、`src/index.ts`（入口）。
+
+## 开源协议
+
+[MIT](LICENSE)。本项目与训记官方无关，"训记"名称和接口归训记所有；使用训记 Open API 时请遵守训记的用户协议。

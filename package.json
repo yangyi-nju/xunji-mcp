@@ -3,8 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "description": "Unofficial MCP server for the 训记 (Xunji) Open API",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yangyi-nju/xunji-mcp.git"
+  },
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node src/index.ts",
     "test": "node --test test/*.test.ts",
