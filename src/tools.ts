@@ -11,6 +11,8 @@ export interface Context {
   catalog: MovementCatalog;
   timeZone: string;
   now?: () => Date;
+  /** HTTP 模式下每个请求新建一个 McpServer，预览要跨请求共享，所以由外部传入 */
+  previews?: PreviewStore;
 }
 
 class InputError extends Error {}
@@ -26,7 +28,7 @@ interface Preview {
 
 const PREVIEW_TTL_MS = 30 * 60_000;
 
-class PreviewStore {
+export class PreviewStore {
   private readonly items = new Map<string, Preview>();
   private readonly now: () => number;
   constructor(now: () => number) {
@@ -251,7 +253,7 @@ export function createServer(ctx: Context): McpServer {
       throw new InputError((e as Error).message);
     }
   };
-  const previews = new PreviewStore(() => now().getTime());
+  const previews = ctx.previews ?? new PreviewStore(() => now().getTime());
   const server = new McpServer({ name: 'xunji-mcp', version: '0.1.0' }, { instructions: INSTRUCTIONS });
 
   // ── 状态 / 动作名 ──

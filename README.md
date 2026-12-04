@@ -7,6 +7,7 @@
 ## 和"复制 Skill"相比
 
 - **配置一次，长期可用**：Key 放在本地环境变量里，不用每次粘贴文档。
+- **云端 AI 也能用**：部署成远程服务后，ChatGPT、豆包、Claude 网页版都能直接连接（见[远程模式](#远程模式chatgpt豆包claude-网页版)）。
 - **工具有明确参数**：AI 不用自己拼 HTTP 请求和训记的原生 JSON，重量、次数、RPE 的格式由工具负责转换。
 - **动作名自动对齐**：内置训记 1213 个标准动作名，从 [Foveluy/Xunji-movements](https://github.com/Foveluy/Xunji-movements) 下载并在本地缓存 7 天。"卧推"这类没有歧义的说法会自动记成"杠铃卧推"；有歧义的（比如"高位下拉"）返回候选让你选。
 - **组间可以逐个动作记**：当天已有训练时自动追加。追加前会读取完整数据，原有动作、备注、心率、时间都原样保留。
@@ -84,6 +85,60 @@ claude mcp add xunji -e XUNJI_TRAIN_KEY=xjllm_... -e XUNJI_BODY_KEY=xjbody_... -
 
 Claude Desktop、Cursor 等其他支持 stdio MCP 的客户端，按各自格式配置 `command`、`args` 和 `env` 即可。
 
+## 远程模式：ChatGPT、豆包、Claude 网页版
+
+云端 AI 连不到你电脑上的本地进程，需要把 xunji-mcp 部署到服务器上，以 HTTPS 地址提供服务（Streamable HTTP）。远程模式是**单用户**的：服务器上放的是你自己的训记 Key，访问要用你设置的访问密码。
+
+| 客户端 | 怎么连 |
+| --- | --- |
+| 豆包（桌面客户端） | 连接器 → 新建自定义连接器，传输类型 HTTP，URL 填 `https://你的域名/mcp`，Header 填 `Authorization: Bearer <访问密码>` |
+| ChatGPT（网页版） | Plugins → Add custom MCP server，Server URL 填 `https://你的域名/mcp`，认证选 OAuth；跳出授权页后输入访问密码 |
+| Claude 网页版 / Desktop | 设置 → Connectors → 添加自定义连接器，填 `https://你的域名/mcp`，同样走 OAuth 授权页 |
+| Claude Code 等 | `claude mcp add --transport http xunji https://你的域名/mcp --header "Authorization: Bearer <访问密码>"` |
+
+各家入口和套餐限制变化很快，以客户端当前界面为准。
+
+### 部署（Linux 服务器 + Caddy）
+
+需要一个解析到服务器的域名（ChatGPT 只接受 HTTPS）。服务器在中国大陆的话，域名需要先完成 ICP 备案才能用 80/443 端口。
+
+```bash
+# 1. 安装 Node.js 24+ 和 Caddy，创建运行用户
+sudo useradd -m -s /usr/sbin/nologin xunji
+sudo git clone https://github.com/yangyi-nju/xunji-mcp.git /opt/xunji-mcp
+cd /opt/xunji-mcp && sudo npm ci --omit=dev
+
+# 2. 配置：填域名、访问密码（openssl rand -hex 32）和训记 Key
+sudo mkdir -p /etc/xunji-mcp
+sudo cp deploy/xunji-mcp.env.example /etc/xunji-mcp/xunji-mcp.env
+sudo chmod 600 /etc/xunji-mcp/xunji-mcp.env && sudo nano /etc/xunji-mcp/xunji-mcp.env
+
+# 3. 启动服务
+sudo cp deploy/xunji-mcp.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now xunji-mcp
+
+# 4. HTTPS：把 deploy/Caddyfile 里的域名改成你的，放到 /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+curl https://你的域名/healthz   # {"ok":true}
+```
+
+远程模式的环境变量：
+
+| 变量 | 说明 |
+| --- | --- |
+| `XUNJI_TRANSPORT=http`（或启动参数 `--http`） | 启用远程模式 |
+| `XUNJI_PUBLIC_URL` | 对外地址，如 `https://xunji.example.com`（只取域名部分） |
+| `XUNJI_MCP_TOKEN` | 访问密码，至少 16 个字符 |
+| `PORT` / `XUNJI_HTTP_HOST` | 监听端口和地址，默认 `8787` / `127.0.0.1`（由反向代理对外） |
+| `XUNJI_STATE_FILE` | OAuth 客户端和令牌的保存位置，默认 `~/.local/state/xunji-mcp/oauth.json` |
+
+### 安全说明
+
+- 知道访问密码就能读写你的训记数据。不要把密码发给别人；泄露后修改 `XUNJI_MCP_TOKEN` 并重启服务即可，同时删掉 `XUNJI_STATE_FILE` 让所有 OAuth 令牌失效。
+- OAuth 令牌有效期 7 天，可刷新 180 天；服务器只保存令牌的哈希值。授权页连续输错 10 次密码会锁定 15 分钟。
+- 训记 Key 只在服务器的环境变量文件里，权限设为 600。
+- 写入仍然遵守“先预览、用户确认后再写入”。预览在服务器内存里保存 30 分钟，重启服务后需要重新预览。
+
 ## 试一试
 
 - "看看我这周练了什么"
@@ -112,11 +167,11 @@ Claude Desktop、Cursor 等其他支持 stdio MCP 的客户端，按各自格式
 ## 开发
 
 ```bash
-npm test          # 34 个测试，使用模拟服务端，不会访问训记
+npm test          # 40 个测试，使用模拟服务端，不会访问训记
 npm run typecheck
 ```
 
-代码结构：`src/api.ts`（鉴权、限频、gzip、缓存、错误处理）、`src/movements.ts`（动作名表）、`src/tools.ts`（MCP 工具）、`src/format.ts`（摘要格式化）、`src/index.ts`（入口）。
+代码结构：`src/api.ts`（鉴权、限频、gzip、缓存、错误处理）、`src/movements.ts`（动作名表）、`src/tools.ts`（MCP 工具）、`src/format.ts`（摘要格式化）、`src/http.ts`（远程模式：Streamable HTTP + OAuth）、`src/index.ts`（入口）。
 
 ## 开源协议
 

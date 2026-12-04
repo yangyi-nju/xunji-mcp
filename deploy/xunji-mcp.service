@@ -1,0 +1,22 @@
+# /etc/systemd/system/xunji-mcp.service
+[Unit]
+Description=xunji-mcp (unofficial Xunji MCP server, HTTP mode)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=xunji
+WorkingDirectory=/opt/xunji-mcp
+EnvironmentFile=/etc/xunji-mcp/xunji-mcp.env
+ExecStart=/usr/bin/node /opt/xunji-mcp/src/index.ts
+Restart=on-failure
+RestartSec=3
+# OAuth 令牌（哈希）和动作名表缓存存在 xunji 用户的 home 下
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/xunji
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

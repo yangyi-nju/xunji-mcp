@@ -1,0 +1,10 @@
+# /etc/caddy/Caddyfile：Caddy 会自动申请和续期 HTTPS 证书
+xunji.example.com {
+	reverse_proxy 127.0.0.1:8787 {
+		# 工具遇到训记限频会等待几十秒
+		transport http {
+			read_timeout 180s
+		}
+		flush_interval -1
+	}
+}
